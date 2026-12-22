@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
 
 export default defineConfig(({ command }) => ({
-  base: process.env.VERCEL === "1" ? "/" : command === "build" ? "/static/react/" : "/",
+  base: process.env.VERCEL === "1" || process.env.RENDER === "true" ? "/" : command === "build" ? "/static/react/" : "/",
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
