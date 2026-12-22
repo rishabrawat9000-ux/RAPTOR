@@ -3,641 +3,348 @@
 
 <head>
     <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RAPTOR | Predictive Cyber Defence</title>
-
-    <link
-        rel="stylesheet"
-        href="{{ url_for('static', filename='css/style.css') }}"
-    >
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=3) }}">
 </head>
-
 
 <body>
 
 <div class="app">
 
-
     <!-- =====================================================
          TOP BAR
          ===================================================== -->
-
     <header class="topbar">
-
         <div class="brand">
-
-            <div class="brand-mark">
-                R
-            </div>
-
+            <div class="brand-mark">R</div>
             <div class="brand-text">
-
                 <h1>RAPTOR</h1>
-
-                <span>
-                    Predictive Cyber Defence
-                </span>
-
+                <span>Predictive Cyber Defence</span>
             </div>
-
         </div>
 
+        <nav class="topnav">
+            <a href="#overview">Overview</a>
+            <a href="#prediction-graph-panel">Forecast</a>
+            <a href="#replay">Replay</a>
+            <a href="#evaluation">Evaluation</a>
+        </nav>
 
         <div class="system-info">
-
             <span class="status-dot"></span>
-
             <span>REPLAY MODE</span>
-
-            <span>LSTM WORLD MODEL</span>
-
+            <span id="forecast-mode-badge" class="mode-badge">CHECKING...</span>
         </div>
-
     </header>
-
-
 
     <main class="main-content">
 
-
-        <!-- =================================================
-             CURRENT THREAT
-             ================================================= -->
-
-        <section class="threat-section">
-
-            <div class="section-label">
-                CURRENT THREAT STATUS
-            </div>
-
-            <div
-                id="threat-status"
-                class="threat-status low"
-            >
-                LOW RISK
-            </div>
-
-            <div class="threat-description">
-                RAPTOR is forecasting the next network state
-                from temporal network behaviour.
-            </div>
-
-        </section>
-
-
-
-        <!-- =================================================
-             METRIC CARDS
-             ================================================= -->
-
-        <section class="metrics-grid">
-
-
-            <!-- Attack Probability -->
-
-            <div class="metric-card">
-
-                <div class="metric-label">
-                    ATTACK PROBABILITY
-                </div>
-
-                <div
-                    id="attack-probability"
-                    class="metric-value"
-                >
-                    --
-                </div>
-
-                <div class="metric-description">
-                    Predicted likelihood of malicious activity
-                </div>
-
-            </div>
-
-
-
-            <!-- Attack Ratio -->
-
-            <div class="metric-card">
-
-                <div class="metric-label">
-                    ATTACK RATIO
-                </div>
-
-                <div
-                    id="attack-ratio"
-                    class="metric-value"
-                >
-                    --
-                </div>
-
-                <div class="metric-description">
-                    Estimated malicious traffic proportion
-                </div>
-
-            </div>
-
-
-
-            <!-- Attack Stage -->
-
-            <div class="metric-card">
-
-                <div class="metric-label">
-                    ATTACK STAGE
-                </div>
-
-                <div
-                    id="attack-stage"
-                    class="metric-value stage-value"
-                >
-                    --
-                </div>
-
-                <div class="metric-description">
-                    Predicted MITRE-aligned attack stage
-                </div>
-
-            </div>
-
-
-
-            <!-- Stage Confidence -->
-
-            <div class="metric-card">
-
-                <div class="metric-label">
-                    STAGE CONFIDENCE
-                </div>
-
-                <div
-                    id="stage-confidence"
-                    class="metric-value"
-                >
-                    --
-                </div>
-
-                <div class="metric-description">
-                    Model confidence in predicted stage
-                </div>
-
-            </div>
-
-        </section>
-
-
-
-        <!-- =================================================
-             FIVE STEP FORECAST
-             ================================================= -->
-
-        <section class="panel forecast-panel">
-
-
+        <section id="overview" class="panel doc-panel">
             <div class="panel-header">
-
                 <div>
-
-                    <h2>
-                        FIVE-STEP ATTACK FORECAST
-                    </h2>
-
-                    <p>
-                        Recursive temporal state prediction
-                    </p>
-
+                    <span class="eyebrow">PREDICTIVE NETWORK DEFENCE</span>
+                    <h2>RAPTOR threat observability</h2>
+                    <p>Temporal attack forecasts from the CSE-CIC-IDS2018 replay.</p>
                 </div>
-
-
-                <div class="network-time">
-
-                    <span>
-                        NETWORK TIME
-                    </span>
-
-                    <strong id="forecast-time">
-                        --:--:--
-                    </strong>
-
+                <div class="overview-meta">
+                    <span class="overview-mark" aria-hidden="true">20×27</span>
+                    <span><strong>LSTM WORLD MODEL</strong><small>5-second temporal windows</small></span>
                 </div>
+            </div>
+        </section>
 
+        <!-- =================================================
+             LIVE WORKING CONSOLE
+             ================================================= -->
+        <section id="console" class="threat-section panel">
+            <div class="threat-header-row">
+                <div>
+                    <div class="section-label">CURRENT WINDOW · NEXT-STATE OUTLOOK</div>
+                    <div id="threat-status" class="threat-status low">LOW RISK</div>
+                    <div class="threat-description">
+                        Forecast status is a decision-support signal, not an automated response.
+                    </div>
+                </div>
+                <div class="actual-badge-box">
+                    <span class="actual-label">GROUND TRUTH (ACTUAL)</span>
+                    <strong id="actual-status" class="actual-value">--</strong>
+                </div>
+            </div>
+        </section>
+
+        <!-- METRIC CARDS -->
+        <section class="metrics-grid">
+            <div class="metric-card">
+                <div class="metric-label">ATTACK PROBABILITY</div>
+                <div id="attack-probability" class="metric-value">--</div>
+                <div class="metric-description">Predicted likelihood of malicious activity</div>
             </div>
 
+            <div class="metric-card">
+                <div class="metric-label">ATTACK RATIO</div>
+                <div id="attack-ratio" class="metric-value">--</div>
+                <div class="metric-description">Estimated malicious traffic proportion</div>
+            </div>
 
+            <div class="metric-card">
+                <div class="metric-label">ATTACK STAGE</div>
+                <div id="attack-stage" class="metric-value stage-value">--</div>
+                <div class="metric-description">Predicted MITRE-aligned attack stage</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-label">STAGE CONFIDENCE</div>
+                <div id="stage-confidence" class="metric-value">--</div>
+                <div class="metric-description">Model confidence in predicted stage</div>
+            </div>
+        </section>
+
+        <!-- TEMPORAL STATE EVOLUTION GRAPH -->
+        <section id="prediction-graph-panel" class="panel evolution-panel">
+            <div class="panel-header">
+                <div>
+                    <h2>TEMPORAL STATE EVOLUTION &amp; PREDICTION TRAJECTORY</h2>
+                    <p>Recent 10-window history (Observed vs. Predicted) + 5-step recursive forecast (T+1 → T+5)</p>
+                </div>
+                <div class="network-time">
+                    <span>CURRENT WINDOW</span>
+                    <strong id="evolution-time">--:--:--</strong>
+                </div>
+            </div>
+
+            <div class="evolution-body">
+                <div class="chart-legend">
+                    <span><i class="legend-line pred"></i> Predicted Attack Prob.</span>
+                    <span><i class="legend-line ratio-pred"></i> Predicted Attack Ratio</span>
+                    <span><i class="legend-line ratio-actual"></i> Actual Attack Ratio</span>
+                    <span><i class="legend-line forecast-ext"></i> T+1 → T+5 Forecast</span>
+                    <span><i class="legend-line thresh"></i> Alert Threshold (0.05)</span>
+                </div>
+                <canvas id="prediction-graph" height="240"></canvas>
+            </div>
+        </section>
+
+        <!-- FIVE STEP FORECAST -->
+        <section class="panel forecast-panel">
+            <div class="panel-header">
+                <div>
+                    <h2>FIVE-STEP ATTACK FORECAST</h2>
+                    <p>Recursive temporal state prediction</p>
+                </div>
+                <div class="network-time">
+                    <span>NETWORK TIME</span>
+                    <strong id="forecast-time">--:--:--</strong>
+                </div>
+            </div>
 
             <div class="forecast-description">
-
-                RAPTOR rolls the predicted network state
-                forward to estimate attack likelihood and
-                progression across the next five 5-second
-                temporal states.
-
+                RAPTOR rolls the predicted network state forward to estimate attack likelihood and
+                progression across the next five 5-second temporal states.
             </div>
 
-
-
-            <!-- IMPORTANT:
-                 JavaScript dynamically replaces the
-                 contents of this container.
-            -->
-
-            <div
-                id="forecast-container"
-                class="forecast-grid"
-            >
-
-                <div class="forecast-loading">
-                    Loading temporal forecast...
-                </div>
-
+            <div id="forecast-container" class="forecast-grid">
+                <div class="forecast-loading">Loading temporal forecast...</div>
             </div>
-
-
 
             <div class="forecast-footer">
-
-                <span class="model-label">
-                    MODEL
-                </span>
-
-                <span>
-                    LSTM temporal world model
-                </span>
-
-                <span class="footer-arrow">
-                    →
-                </span>
-
-                <span>
-                    Recursive T+1 → T+5 prediction
-                </span>
-
+                <span class="model-label">MODEL</span>
+                <span>LSTM temporal world model</span>
+                <span class="footer-arrow">→</span>
+                <span>Recursive T+1 → T+5 prediction</span>
             </div>
-
         </section>
 
-
-
-        <!-- =================================================
-             TEMPORAL REPLAY
-             ================================================= -->
-
-        <section class="panel replay-panel">
-
-
+        <!-- TEMPORAL REPLAY -->
+        <section id="replay" class="panel replay-panel">
             <div class="panel-header">
-
                 <div>
-
-                    <h2>
-                        TEMPORAL REPLAY
-                    </h2>
-
-                    <p>
-                        CSE-CIC-IDS2018 • 02-14-2018
-                    </p>
-
+                    <h2>TEMPORAL REPLAY</h2>
+                    <p>CSE-CIC-IDS2018 • 02-14-2018</p>
                 </div>
-
-
                 <div class="replay-status">
-
                     <span class="status-dot"></span>
-
                     REPLAY DATA
-
                 </div>
-
             </div>
-
-
-
-            <!-- Replay controls -->
 
             <div class="replay-controls">
-
-
                 <div class="control-group">
-
-
-                    <button
-                        id="play-button"
-                        class="control-button primary"
-                        onclick="toggleReplay()"
-                    >
-                        ▶ PLAY
-                    </button>
-
-
-                    <button
-                        class="control-button"
-                        onclick="stepReplay(-10)"
-                    >
-                        ◀ −10
-                    </button>
-
-
-                    <button
-                        class="control-button"
-                        onclick="stepReplay(10)"
-                    >
-                        +10 ▶
-                    </button>
-
-
-                    <button
-                        class="control-button alert-button"
-                        onclick="jumpToNextAlert()"
-                    >
-                        ⚠ NEXT RAPTOR ALERT
-                    </button>
-
+                    <button id="play-button" class="control-button primary" onclick="toggleReplay()">▶ PLAY</button>
+                    <button class="control-button" onclick="stepReplay(-10)">◀ −10</button>
+                    <button class="control-button" onclick="stepReplay(10)">+10 ▶</button>
+                    <button class="control-button alert-button" onclick="jumpToNextAlert()">⚠ NEXT RAPTOR ALERT</button>
                 </div>
-
-
-
-                <!-- Speed -->
 
                 <div class="speed-section">
-
-                    <span class="speed-label">
-                        SPEED
-                    </span>
-
-
-                    <button
-                        class="speed-button active"
-                        data-speed="1"
-                        onclick="setReplaySpeed(1)"
-                    >
-                        1×
-                    </button>
-
-
-                    <button
-                        class="speed-button"
-                        data-speed="5"
-                        onclick="setReplaySpeed(5)"
-                    >
-                        5×
-                    </button>
-
-
-                    <button
-                        class="speed-button"
-                        data-speed="20"
-                        onclick="setReplaySpeed(20)"
-                    >
-                        20×
-                    </button>
-
+                    <span class="speed-label">SPEED</span>
+                    <button class="speed-button active" data-speed="1" onclick="setReplaySpeed(1)">1×</button>
+                    <button class="speed-button" data-speed="5" onclick="setReplaySpeed(5)">5×</button>
+                    <button class="speed-button" data-speed="20" onclick="setReplaySpeed(20)">20×</button>
                 </div>
-
             </div>
 
-
-
-            <!-- Timeline -->
+            <div class="chart-section">
+                <div class="chart-legend">
+                    <span><i class="legend-line pred"></i> Predicted Attack Probability</span>
+                    <span><i class="legend-line thresh"></i> Alert Threshold (0.05)</span>
+                    <span><i class="legend-box actual"></i> Actual Attack Windows</span>
+                </div>
+                <canvas id="replay-chart" height="120"></canvas>
+            </div>
 
             <div class="timeline-section">
-
-
                 <div class="timeline-labels">
-
-                    <span>
-                        EARLY REPLAY
-                    </span>
-
-                    <span>
-                        ATTACK FORECAST
-                    </span>
-
-                    <span>
-                        LATE REPLAY
-                    </span>
-
+                    <span>EARLY REPLAY</span>
+                    <span>ATTACK FORECAST</span>
+                    <span>LATE REPLAY</span>
                 </div>
 
-
-                <input
-                    id="replay-slider"
-                    class="replay-slider"
-                    type="range"
-                    min="0"
-                    max="0"
-                    value="0"
-                >
-
+                <input id="replay-slider" class="replay-slider" type="range" min="0" max="0" value="0">
 
                 <div class="timeline-info">
-
-
-                    <span>
-                        20-state temporal context
-                    </span>
-
-
-                    <span id="replay-position">
-                        0 / 0
-                    </span>
-
-
-                    <span>
-                        5-second windows
-                    </span>
-
+                    <span>20-state temporal context</span>
+                    <span id="replay-position">0 / 0</span>
+                    <span>5-second windows</span>
                 </div>
-
             </div>
-
         </section>
-
-
 
         <!-- =================================================
-             RAPTOR PIPELINE
+             MODEL EVALUATION & CONFUSION MATRIX
              ================================================= -->
-
-        <section class="panel pipeline-panel">
-
-
-            <div class="pipeline-title">
-                RAPTOR PREDICTION PIPELINE
+        <section id="evaluation" class="panel eval-panel">
+            <div class="panel-header">
+                <div>
+                    <h2>MODEL EVALUATION &amp; CONFUSION MATRIX</h2>
+                    <p>Next-State Prediction Performance Across 6,489 Replay Windows (Threshold = 0.05)</p>
+                </div>
+                <div id="eval-sample-count" class="doc-tag">0 WINDOWS</div>
             </div>
 
-
-            <div class="pipeline">
-
-
-                <div class="pipeline-step">
-
-                    <div class="pipeline-number">
-                        01
-                    </div>
-
-                    <div>
-
-                        <strong>
-                            OBSERVE
-                        </strong>
-
-                        <span>
-                            Temporal traffic state
-                        </span>
-
-                    </div>
-
+            <div class="eval-grid">
+                <div class="cm-container">
+                    <table class="cm-table">
+                        <thead>
+                            <tr>
+                                <th>Actual \ Predicted</th>
+                                <th>Predicted Benign (0)</th>
+                                <th>Predicted Attack (1)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th>Actual Benign (0)</th>
+                                <td class="cm-cell cm-tn">
+                                    <span id="cm-tn">--</span>
+                                    <small>True Negative</small>
+                                </td>
+                                <td class="cm-cell cm-fp">
+                                    <span id="cm-fp">--</span>
+                                    <small>False Positive</small>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>Actual Attack (1)</th>
+                                <td class="cm-cell cm-fn">
+                                    <span id="cm-fn">--</span>
+                                    <small>False Negative</small>
+                                </td>
+                                <td class="cm-cell cm-tp">
+                                    <span id="cm-tp">--</span>
+                                    <small>True Positive</small>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
 
-
-                <div class="pipeline-arrow">
-                    →
-                </div>
-
-
-                <div class="pipeline-step">
-
-                    <div class="pipeline-number">
-                        02
+                <div class="eval-metrics-grid">
+                    <div class="eval-stat">
+                        <span>ACCURACY</span>
+                        <strong id="eval-accuracy">--</strong>
                     </div>
-
-                    <div>
-
-                        <strong>
-                            REPRESENT
-                        </strong>
-
-                        <span>
-                            27 network features
-                        </span>
-
+                    <div class="eval-stat">
+                        <span>PRECISION</span>
+                        <strong id="eval-precision">--</strong>
                     </div>
-
-                </div>
-
-
-                <div class="pipeline-arrow">
-                    →
-                </div>
-
-
-                <div class="pipeline-step">
-
-                    <div class="pipeline-number">
-                        03
+                    <div class="eval-stat">
+                        <span>RECALL</span>
+                        <strong id="eval-recall">--</strong>
                     </div>
-
-                    <div>
-
-                        <strong>
-                            LEARN
-                        </strong>
-
-                        <span>
-                            LSTM temporal model
-                        </span>
-
+                    <div class="eval-stat">
+                        <span>F1 SCORE</span>
+                        <strong id="eval-f1">--</strong>
                     </div>
-
-                </div>
-
-
-                <div class="pipeline-arrow">
-                    →
-                </div>
-
-
-                <div class="pipeline-step">
-
-                    <div class="pipeline-number">
-                        04
+                    <div class="eval-stat">
+                        <span>ATTACK RATIO MAE</span>
+                        <strong id="eval-mae">--</strong>
                     </div>
-
-                    <div>
-
-                        <strong>
-                            FORECAST
-                        </strong>
-
-                        <span>
-                            Future network states
-                        </span>
-
-                    </div>
-
                 </div>
-
-
-                <div class="pipeline-arrow">
-                    →
-                </div>
-
-
-                <div class="pipeline-step">
-
-                    <div class="pipeline-number">
-                        05
-                    </div>
-
-                    <div>
-
-                        <strong>
-                            ACT
-                        </strong>
-
-                        <span>
-                            Risk + stage alert
-                        </span>
-
-                    </div>
-
-                </div>
-
             </div>
-
         </section>
 
-
+        <!-- RAPTOR PIPELINE -->
+        <section class="panel pipeline-panel">
+            <div class="pipeline-title">RAPTOR PREDICTION PIPELINE</div>
+            <div class="pipeline">
+                <div class="pipeline-step">
+                    <div class="pipeline-number">01</div>
+                    <div>
+                        <strong>OBSERVE</strong>
+                        <span>Aggregate raw flows into 5-second temporal windows</span>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">→</div>
+                <div class="pipeline-step">
+                    <div class="pipeline-number">02</div>
+                    <div>
+                        <strong>REPRESENT</strong>
+                        <span>Extract &amp; scale 27 flow features into a 20×27 tensor</span>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">→</div>
+                <div class="pipeline-step">
+                    <div class="pipeline-number">03</div>
+                    <div>
+                        <strong>LEARN</strong>
+                        <span>Multi-output Keras LSTM models temporal transitions</span>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">→</div>
+                <div class="pipeline-step">
+                    <div class="pipeline-number">04</div>
+                    <div>
+                        <strong>FORECAST</strong>
+                        <span>Recursively roll predicted state 5 steps (T+1 → T+5)</span>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">→</div>
+                <div class="pipeline-step">
+                    <div class="pipeline-number">05</div>
+                    <div>
+                        <strong>ACT</strong>
+                        <span>Trigger early warning at ≥0.05 + MITRE stage label</span>
+                    </div>
+                </div>
+            </div>
+        </section>
 
     </main>
 
-
-
-    <!-- =====================================================
-         FOOTER
-         ===================================================== -->
-
     <footer class="footer">
-
-        <span>
-            RAPTOR Predictive Cyber Defence
-        </span>
-
-        <span>
-            Decision Support • Not Autonomous Prevention
-        </span>
-
+        <div class="footer-caution">
+            <strong>CAUTION:</strong> This is a live demo for an architecture I am planning to build, rather than a finished production product.
+        </div>
+        <div class="footer-meta">
+            <span>RAPTOR Predictive Cyber Defence</span>
+            <span>Decision Support • Not Autonomous Prevention</span>
+        </div>
     </footer>
-
 
 </div>
 
-
-
-<!-- =========================================================
-     JAVASCRIPT
-     ========================================================= -->
-
-<script
-    src="{{ url_for('static', filename='js/dashboard.js') }}"
-></script>
-
+<script src="{{ url_for('static', filename='js/dashboard.js', v=3) }}"></script>
 
 </body>
-
 </html>

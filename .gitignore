@@ -12,6 +12,8 @@ venv/
 env/
 sih/
 .venv/
+frontend/node_modules/
+frontend/.vite/
 
 # Jupyter
 .ipynb_checkpoints/

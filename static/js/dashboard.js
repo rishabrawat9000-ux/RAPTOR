@@ -12,6 +12,8 @@ let replaySpeed = 1;
 // Forecast request state
 let forecastInFlight = false;
 let pendingForecastIndex = null;
+let forecastAvailable = true;
+let latestForecast = [];
 
 // Tuned alert threshold
 const RAPTOR_THRESHOLD = 0.05;
@@ -55,9 +57,10 @@ async function loadReplay() {
         }
 
 
-        // Setup slider
+        // Setup slider & evaluation
         setupTimeline();
-
+        computeEvaluation(replayData);
+        setupReplayChart();
 
         // Start from first state
         currentIndex = 0;
@@ -216,6 +219,11 @@ function updateDashboard(prediction) {
             );
     }
 
+    const evolutionTimeEl = document.getElementById("evolution-time");
+    if (evolutionTimeEl) {
+        evolutionTimeEl.textContent = formatTime(prediction.time_window);
+    }
+
 
     // --------------------------------------------------------
     // Threat status
@@ -227,10 +235,24 @@ function updateDashboard(prediction) {
 
 
     // --------------------------------------------------------
-    // Replay position
+    // Ground truth (Actual)
+    // --------------------------------------------------------
+
+    const actualElement = document.getElementById("actual-status");
+    if (actualElement) {
+        const isActualAttack = Number(prediction.actual_is_attack || 0) === 1;
+        const actualStage = prediction.actual_attack_stage || (isActualAttack ? "Attack" : "Benign");
+        actualElement.textContent = isActualAttack ? `ATTACK (${actualStage})` : "BENIGN";
+        actualElement.style.color = isActualAttack ? "#dc2626" : "#15803d";
+    }
+
+    // --------------------------------------------------------
+    // Replay position & chart playhead
     // --------------------------------------------------------
 
     updateReplayPosition();
+    drawReplayChart();
+    drawPredictionGraph();
 
 
     // --------------------------------------------------------
@@ -264,7 +286,7 @@ function updateThreatStatus(probability) {
             "HIGH RISK";
 
         status.style.color =
-            "#ff6b6b";
+            "#ff7585";
 
     }
 
@@ -274,7 +296,7 @@ function updateThreatStatus(probability) {
             "ELEVATED";
 
         status.style.color =
-            "#e8c66d";
+            "#e8c257";
 
     }
 
@@ -284,7 +306,7 @@ function updateThreatStatus(probability) {
             "EARLY WARNING";
 
         status.style.color =
-            "#e8c66d";
+            "#e8c257";
 
     }
 
@@ -294,7 +316,7 @@ function updateThreatStatus(probability) {
             "LOW RISK";
 
         status.style.color =
-            "#70d99a";
+            "#b2f447";
     }
 }
 
@@ -306,6 +328,7 @@ function updateThreatStatus(probability) {
 async function loadForecast(index) {
 
     if (
+        !forecastAvailable ||
         replayData.length === 0 ||
         index < 0
     ) {
@@ -434,6 +457,9 @@ async function loadForecast(index) {
 // ============================================================
 
 function renderForecast(forecast) {
+
+    latestForecast = Array.isArray(forecast) ? forecast : [];
+    drawPredictionGraph();
 
     const container =
         document.getElementById(
@@ -1117,6 +1143,371 @@ document.addEventListener(
         );
 
 
+        loadSystemStatus();
         loadReplay();
     }
 );
+
+// ============================================================
+// SYSTEM STATUS
+// ============================================================
+
+async function loadSystemStatus() {
+    const badge = document.getElementById("forecast-mode-badge");
+    try {
+        const res = await fetch("/api/status");
+        if (!res.ok) return;
+        const data = await res.json();
+        forecastAvailable = data.forecast_available !== false;
+
+        if (badge) {
+            if (forecastAvailable) {
+                badge.textContent = "FORECAST READY";
+                badge.className = "mode-badge ready";
+            } else {
+                badge.textContent = "REPLAY ONLY";
+                badge.className = "mode-badge replay-only";
+            }
+        }
+
+        if (!forecastAvailable) {
+            const container = document.getElementById("forecast-container");
+            if (container) {
+                container.innerHTML = `
+                    <div class="forecast-error">
+                        Live 5-step forecasting requires the CSE-CIC-IDS2018 temporal dataset locally (see README.md). Replay Mode and Model Evaluation are active.
+                    </div>
+                `;
+            }
+        }
+    } catch (err) {
+        console.warn("RAPTOR status check failed:", err);
+    }
+}
+
+// ============================================================
+// MODEL EVALUATION & CONFUSION MATRIX
+// ============================================================
+
+function computeEvaluation(data) {
+    if (!data || data.length === 0) return;
+
+    let tp = 0, fp = 0, fn = 0, tn = 0;
+    let absRatioErr = 0;
+
+    for (const row of data) {
+        const actual = Number(row.actual_is_attack || 0) === 1 ? 1 : 0;
+        const pred = Number(row.attack_probability || 0) >= RAPTOR_THRESHOLD ? 1 : 0;
+
+        if (actual === 1 && pred === 1) tp++;
+        else if (actual === 0 && pred === 1) fp++;
+        else if (actual === 1 && pred === 0) fn++;
+        else tn++;
+
+        const actRatio = Number(row.actual_attack_ratio || 0);
+        const predRatio = Number(row.attack_ratio || 0);
+        absRatioErr += Math.abs(actRatio - predRatio);
+    }
+
+    const total = data.length;
+    const accuracy = (tp + tn) / total;
+    const precision = tp + fp > 0 ? tp / (tp + fp) : 0;
+    const recall = tp + fn > 0 ? tp / (tp + fn) : 0;
+    const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
+    const mae = absRatioErr / total;
+
+    const set = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+    };
+
+    set("eval-sample-count", `${total.toLocaleString()} WINDOWS`);
+    set("cm-tn", tn.toLocaleString());
+    set("cm-fp", fp.toLocaleString());
+    set("cm-fn", fn.toLocaleString());
+    set("cm-tp", tp.toLocaleString());
+    set("eval-accuracy", (accuracy * 100).toFixed(2) + "%");
+    set("eval-precision", (precision * 100).toFixed(2) + "%");
+    set("eval-recall", (recall * 100).toFixed(2) + "%");
+    set("eval-f1", (f1 * 100).toFixed(2) + "%");
+    set("eval-mae", mae.toFixed(4));
+}
+
+// ============================================================
+// REPLAY TIMELINE CHART
+// ============================================================
+
+function setupReplayChart() {
+    const canvas = document.getElementById("replay-chart");
+    if (!canvas) return;
+
+    canvas.onclick = function (e) {
+        if (!replayData || replayData.length === 0) return;
+        const rect = canvas.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        currentIndex = Math.round(ratio * (replayData.length - 1));
+        updateDashboard(replayData[currentIndex]);
+    };
+
+    window.addEventListener("resize", drawReplayChart);
+    window.addEventListener("resize", drawPredictionGraph);
+    drawReplayChart();
+    drawPredictionGraph();
+}
+
+function drawReplayChart() {
+    const canvas = document.getElementById("replay-chart");
+    if (!canvas || !replayData || replayData.length === 0) return;
+
+    const width = canvas.clientWidth || 800;
+    const height = canvas.clientHeight || 120;
+    if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+    }
+
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, width, height);
+
+    const n = replayData.length;
+    const stepX = width / Math.max(1, n - 1);
+
+    // Shaded actual attack regions
+    ctx.fillStyle = "rgba(225, 102, 125, 0.16)";
+    for (let i = 0; i < n; i++) {
+        if (Number(replayData[i].actual_is_attack || 0) === 1) {
+            ctx.fillRect(i * stepX, 0, Math.max(1, stepX + 0.5), height);
+        }
+    }
+
+    // Threshold line (0.05)
+    const threshY = height - RAPTOR_THRESHOLD * height;
+    ctx.save();
+    ctx.strokeStyle = "#c8aa43";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, threshY);
+    ctx.lineTo(width, threshY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Predicted attack probability curve
+    ctx.strokeStyle = "#b2f447";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+        const p = Math.max(0, Math.min(1, Number(replayData[i].attack_probability || 0)));
+        const x = i * stepX;
+        const y = height - p * (height - 6) - 3;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Playhead cursor
+    const playX = currentIndex * stepX;
+    ctx.strokeStyle = "#f4f6f0";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(playX, 0);
+    ctx.lineTo(playX, height);
+    ctx.stroke();
+}
+
+// ============================================================
+// TEMPORAL STATE EVOLUTION & PREDICTION TRAJECTORY GRAPH
+// ============================================================
+
+function drawPredictionGraph() {
+    const canvas = document.getElementById("prediction-graph");
+    if (!canvas || !replayData || replayData.length === 0) return;
+
+    const width = canvas.clientWidth || 860;
+    const height = canvas.clientHeight || 240;
+    const compact = width < 650;
+    if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+    }
+
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, width, height);
+
+    const pad = { left: 60, right: 22, top: 18, bottom: 44 };
+    const plotW = Math.max(10, width - pad.left - pad.right);
+    const plotH = Math.max(10, height - pad.top - pad.bottom);
+
+    const historyLen = 10;
+    const futureSteps = 5;
+    const totalSlots = historyLen + futureSteps;
+    const startIdx = Math.max(0, currentIndex - historyLen + 1);
+    const windowRows = replayData.slice(startIdx, currentIndex + 1);
+
+    const slotToX = (slot) => pad.left + (slot / (totalSlots - 1)) * plotW;
+    const valToY = (v) => pad.top + (1 - Math.max(0, Math.min(1, v))) * plotH;
+
+    const nowSlot = historyLen - 1;
+    const nowX = slotToX(nowSlot);
+
+    // Future forecast zone shading (T+1 .. T+5)
+    ctx.fillStyle = "rgba(178, 244, 71, 0.08)";
+    ctx.fillRect(nowX, pad.top, pad.left + plotW - nowX, plotH);
+
+    // Horizontal gridlines + Y-axis percentage ticks
+    ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (const pct of [0, 0.25, 0.5, 0.75, 1.0]) {
+        const y = valToY(pct);
+        ctx.strokeStyle = "rgba(220, 228, 214, 0.11)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+
+        ctx.fillStyle = "#939990";
+        ctx.fillText(`${Math.round(pct * 100)}%`, pad.left - 8, y);
+    }
+
+    // Y-axis title: THREAT LEVEL (%)
+    ctx.save();
+    ctx.translate(14, pad.top + plotH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#747a72";
+    ctx.font = "600 10px Inter, system-ui, sans-serif";
+    ctx.fillText("THREAT LEVEL (%)", 0, 0);
+    ctx.restore();
+
+    // Threshold line (0.05)
+    const threshY = valToY(RAPTOR_THRESHOLD);
+    ctx.save();
+    ctx.strokeStyle = "#c8aa43";
+    ctx.lineWidth = 1.25;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, threshY);
+    ctx.lineTo(pad.left + plotW, threshY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Vertical NOW divider
+    ctx.save();
+    ctx.strokeStyle = "rgba(220, 228, 214, 0.46)";
+    ctx.lineWidth = 1.25;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(nowX, pad.top);
+    ctx.lineTo(nowX, pad.top + plotH);
+    ctx.stroke();
+    ctx.restore();
+
+    // Helper to plot a historical series right-aligned to nowSlot
+    const offset = nowSlot - (windowRows.length - 1);
+    const drawSeries = (getter, color, lineWidth, dashed) => {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        if (dashed) ctx.setLineDash(dashed);
+        ctx.beginPath();
+        windowRows.forEach((row, i) => {
+            const x = slotToX(offset + i);
+            const y = valToY(getter(row));
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+    };
+
+    // Actual Attack Ratio (dashed rose)
+    drawSeries((r) => Number(r.actual_attack_ratio || 0), "#e18796", 2, [5, 4]);
+    // Predicted Attack Ratio (solid indigo)
+    drawSeries((r) => Number(r.attack_ratio || 0), "#b190e9", 2, null);
+    // Predicted Attack Probability (solid emerald)
+    drawSeries((r) => Number(r.attack_probability || 0), "#b2f447", 2.5, null);
+
+    // Current NOW point marker + 5-step forecast extension
+    const currentRow = windowRows[windowRows.length - 1];
+    if (currentRow) {
+        const curProb = Number(currentRow.attack_probability || 0);
+        ctx.fillStyle = "#b2f447";
+        ctx.beginPath();
+        ctx.arc(nowX, valToY(curProb), 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (latestForecast && latestForecast.length > 0) {
+            ctx.save();
+            ctx.strokeStyle = "#b2f447";
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(nowX, valToY(curProb));
+            latestForecast.slice(0, futureSteps).forEach((f, idx) => {
+                const fx = slotToX(nowSlot + idx + 1);
+                const fy = valToY(Number(f.attack_probability || 0));
+                ctx.lineTo(fx, fy);
+            });
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+            ctx.textAlign = "center";
+            latestForecast.slice(0, futureSteps).forEach((f, idx) => {
+                const prob = Number(f.attack_probability || 0);
+                const fx = slotToX(nowSlot + idx + 1);
+                const fy = valToY(prob);
+                ctx.fillStyle = "#b2f447";
+                ctx.beginPath();
+                ctx.arc(fx, fy, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (!compact || idx === futureSteps - 1) {
+                    ctx.fillStyle = "#d2e7a4";
+                    ctx.textBaseline = fy < pad.top + 18 ? "top" : "bottom";
+                    ctx.fillText(`${(prob * 100).toFixed(1)}%`, fx, fy < pad.top + 18 ? fy + 7 : fy - 7);
+                }
+            });
+        }
+    }
+
+    // X-axis time ticks
+    ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const tickY = pad.top + plotH + 6;
+
+    const firstRow = windowRows[0];
+    if (firstRow) {
+        ctx.fillStyle = "#858a82";
+        ctx.fillText(formatTime(firstRow.time_window), slotToX(offset), tickY);
+    }
+
+    ctx.fillStyle = "#e6e9e3";
+    ctx.fillText(
+        compact ? "NOW" : `NOW (${currentRow ? formatTime(currentRow.time_window) : ""})`,
+        nowX,
+        tickY
+    );
+
+    ctx.fillStyle = "#b2f447";
+    for (let s = 1; s <= futureSteps; s++) {
+        if (compact && s !== futureSteps) continue;
+
+        const fItem = latestForecast && latestForecast[s - 1];
+        const label = compact
+            ? `T+${s}`
+            : s === 5 && fItem && fItem.time_window
+                ? `T+5 (${formatTime(fItem.time_window)})`
+                : `T+${s}`;
+        ctx.fillText(label, slotToX(nowSlot + s), tickY);
+    }
+
+    // X-axis title: TIME (5-SECOND WINDOWS)
+    ctx.fillStyle = "#858a82";
+    ctx.font = "600 10px Inter, system-ui, sans-serif";
+    ctx.fillText("TIME (5-SECOND WINDOWS)", pad.left + plotW / 2, pad.top + plotH + 24);
+}

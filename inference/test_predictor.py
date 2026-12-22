@@ -1,11 +1,20 @@
+import os
+import sys
 import pandas as pd
 
-from predictor import predict_state
+BASE_DIR = os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__))
+)
+sys.path.insert(0, BASE_DIR)
+
+from inference.predictor import predict_state
 
 
-DATA_PATH = (
-    r"C:\code\data\procesed"
-    r"\02-14-2018_temporal_states.csv"
+DATA_PATH = os.path.join(
+    BASE_DIR,
+    "data",
+    "processed",
+    "02-14-2018_temporal_states.csv",
 )
 
 

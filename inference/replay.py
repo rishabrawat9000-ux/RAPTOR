@@ -22,7 +22,7 @@ from inference.predictor import predict_state
 DATA_PATH = os.path.join(
     BASE_DIR,
     "data",
-    "procesed",
+    "processed",
     "02-14-2018_temporal_states.csv"
 )
 

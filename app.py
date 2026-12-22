@@ -2,7 +2,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from flask import Flask, render_template, jsonify
+from flask import Flask, jsonify, send_from_directory
 
 from inference.predictor import forecast_future_states
 
@@ -33,6 +33,12 @@ REPLAY_PATH = os.path.join(
     BASE_DIR,
     "outputs",
     "raptor_replay.csv"
+)
+
+FRONTEND_BUILD_PATH = os.path.join(
+    BASE_DIR,
+    "static",
+    "react"
 )
 
 
@@ -106,8 +112,9 @@ FEATURES = [
 @app.route("/")
 def dashboard():
 
-    return render_template(
-        "dashboard.html"
+    return send_from_directory(
+        FRONTEND_BUILD_PATH,
+        "index.html"
     )
 
 
@@ -126,9 +133,52 @@ def status():
 
         "mode": "replay",
 
-        "model": "LSTM"
+        "model": "LSTM",
+
+        "forecast_available": TEMPORAL_DF is not None
 
     })
+
+
+# =====================================================
+# DATA CACHE (LOADED ONCE AT STARTUP)
+# =====================================================
+
+def _load_replay_data():
+    if not os.path.exists(REPLAY_PATH):
+        print(f"Replay file not found: {REPLAY_PATH}")
+        return None
+
+    df = pd.read_csv(REPLAY_PATH)
+    df = df.replace([np.inf, -np.inf], np.nan).fillna(0)
+    if "time_window" in df.columns:
+        df["time_window"] = df["time_window"].astype(str)
+    print(f"Cached replay states: {len(df)}")
+    return df.to_dict(orient="records")
+
+
+def _load_temporal_data():
+    if not os.path.exists(TEMPORAL_PATH):
+        print(f"Temporal state file not found (forecasting disabled): {TEMPORAL_PATH}")
+        return None
+
+    df = pd.read_csv(TEMPORAL_PATH, engine="python", on_bad_lines="warn")
+    missing_features = [f for f in FEATURES if f not in df.columns]
+    if missing_features:
+        raise ValueError("Missing model features: " + str(missing_features))
+
+    df[FEATURES] = (
+        df[FEATURES]
+        .apply(pd.to_numeric, errors="coerce")
+        .replace([np.inf, -np.inf], np.nan)
+        .fillna(0)
+    )
+    print(f"Cached temporal states: {len(df)}")
+    return df
+
+
+REPLAY_RECORDS = _load_replay_data()
+TEMPORAL_DF = _load_temporal_data()
 
 
 # =====================================================
@@ -140,66 +190,29 @@ def replay():
 
     try:
 
-        if not os.path.exists(
-            REPLAY_PATH
-        ):
+        if REPLAY_RECORDS is None:
 
             return jsonify({
 
-                "error":
-                    "Replay file not found",
-
-                "path":
-                    REPLAY_PATH
+                "error": "Replay file not found"
 
             }), 404
 
-
-        df = pd.read_csv(
-            REPLAY_PATH
-        )
-
-
-        # Convert NaN / inf safely
-        df = df.replace(
-            [np.inf, -np.inf],
-            np.nan
-        )
-
-        df = df.fillna(0)
-
-
-        # Convert timestamp to string
-        if "time_window" in df.columns:
-
-            df["time_window"] = (
-                df["time_window"]
-                .astype(str)
-            )
-
-
-        predictions = df.to_dict(orient="records")
-
-
         return jsonify({
 
-            "predictions":
-                predictions
+            "predictions": REPLAY_RECORDS
 
         })
 
-
-    except Exception as e:
+    except Exception:
 
         import traceback
 
         traceback.print_exc()
 
-
         return jsonify({
 
-            "error":
-                str(e)
+            "error": "Internal server error"
 
         }), 500
 
@@ -245,58 +258,17 @@ def forecast(index):
         # CHECK TEMPORAL DATASET
         # -------------------------------------------------
 
-        if not os.path.exists(
-            TEMPORAL_PATH
-        ):
+        if TEMPORAL_DF is None:
 
-            raise FileNotFoundError(
+            return jsonify({
 
-                "Temporal state file not found:\n"
-                + TEMPORAL_PATH
+                "error":
+                    "Temporal dataset not available. "
+                    "Download the CSE-CIC-IDS2018 dataset (see README.md) to enable live forecasting."
 
-            )
+            }), 404
 
-
-        # -------------------------------------------------
-        # LOAD TEMPORAL STATES
-        # -------------------------------------------------
-
-        df = pd.read_csv(
-    TEMPORAL_PATH,
-    engine="python",
-    on_bad_lines="warn"
-)
-
-
-        print(
-            "Temporal states:",
-            len(df)
-        )
-
-
-        # -------------------------------------------------
-        # CHECK FEATURES
-        # -------------------------------------------------
-
-        missing_features = [
-
-            feature
-
-            for feature in FEATURES
-
-            if feature not in df.columns
-
-        ]
-
-
-        if missing_features:
-
-            raise ValueError(
-
-                "Missing model features: "
-                + str(missing_features)
-
-            )
+        df = TEMPORAL_DF
 
 
         # -------------------------------------------------
@@ -330,62 +302,11 @@ def forecast(index):
         # EXTRACT 20 × 27
         # -------------------------------------------------
 
-        sequence_df = (
-
-            df[
-                FEATURES
-            ]
-
-            .iloc[
-                start_index:end_index
-            ]
-
-            .copy()
-
-        )
-
-
-        print(
-            "Sequence dataframe shape:",
-            sequence_df.shape
-        )
-
-
-        # -------------------------------------------------
-        # NUMERIC CONVERSION
-        # -------------------------------------------------
-
-        sequence_df = (
-
-            sequence_df
-
-            .apply(
-                pd.to_numeric,
-                errors="coerce"
-            )
-
-            .replace(
-                [np.inf, -np.inf],
-                np.nan
-            )
-
-            .fillna(0)
-
-        )
-
-
         sequence = (
-
-            sequence_df
-
-            .values
-
-            .astype(
-                np.float32
-            )
-
+            df[FEATURES]
+            .iloc[start_index:end_index]
+            .to_numpy(dtype=np.float32)
         )
-
 
         print(
             "Model sequence shape:",
@@ -528,40 +449,21 @@ def forecast(index):
         })
 
 
-    except Exception as e:
+    except Exception:
 
         import traceback
 
-
         print()
-
-        print(
-            "=========================================="
-        )
-
-        print(
-            "RAPTOR FORECAST ERROR"
-        )
-
-        print(
-            "=========================================="
-        )
-
-
+        print("==========================================")
+        print("RAPTOR FORECAST ERROR")
+        print("==========================================")
         traceback.print_exc()
-
-
-        print(
-            "=========================================="
-        )
-
+        print("==========================================")
         print()
-
 
         return jsonify({
 
-            "error":
-                str(e)
+            "error": "Internal server error"
 
         }), 500
 
@@ -572,39 +474,24 @@ def forecast(index):
 
 if __name__ == "__main__":
 
+    port = int(os.environ.get("PORT", 5000))
+    host = os.environ.get(
+        "HOST",
+        "0.0.0.0" if "PORT" in os.environ else "127.0.0.1"
+    )
+    debug = os.environ.get("FLASK_DEBUG", "false").lower() == "true"
+
     print()
-    print(
-        "=========================================="
-    )
-
-    print(
-        "        RAPTOR PREDICTIVE CYBER DEFENCE"
-    )
-
-    print(
-        "=========================================="
-    )
-
-    print(
-        "Temporal data:",
-        TEMPORAL_PATH
-    )
-
-    print(
-        "Replay data:",
-        REPLAY_PATH
-    )
-
-    print(
-        "=========================================="
-    )
+    print("==========================================")
+    print("        RAPTOR PREDICTIVE CYBER DEFENCE")
+    print("==========================================")
+    print("Temporal data:", TEMPORAL_PATH)
+    print("Replay data:", REPLAY_PATH)
+    print(f"Listening on: http://{host}:{port}")
+    print("==========================================")
 
     app.run(
-
-        host="127.0.0.1",
-
-        port=5000,
-
-        debug=True
-
+        host=host,
+        port=port,
+        debug=debug
     )

@@ -1,10 +1,19 @@
-import pickle
+import os
 import tensorflow as tf
 
+BASE_DIR = os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__))
+)
 
-MODEL_PATH = r"C:\code\inference\models\world_model.keras"
-SCALER_PATH = r"C:\code\inference\models\state_scaler.pkl"
-ENCODER_PATH = r"C:\code\inference\models\stage_encoder.pkl"
+MODEL_PATH = os.path.join(
+    BASE_DIR, "inference", "models", "world_model.keras"
+)
+SCALER_PATH = os.path.join(
+    BASE_DIR, "inference", "models", "state_scaler.pkl"
+)
+ENCODER_PATH = os.path.join(
+    BASE_DIR, "inference", "models", "stage_encoder.pkl"
+)
 
 
 print("=" * 60)
