@@ -2,6 +2,9 @@
 
 RAPTOR is an experimental research prototype exploring temporal world modelling for proactive network threat assessment. It uses an LSTM-based model to learn sequential patterns in network flow data, predict subsequent network states, and estimate potential threat progression.
 
+- **Live Dashboard:** https://raptor-dashboard.onrender.com/
+- **Backend API:** https://raptor-bfg7.onrender.com/api/status
+
 The dashboard combines a chronological replay with attack-probability estimates, threat-stage assessments, recursive forecasts, and model evaluation metrics.
 
 > **Research prototype:** RAPTOR is not a production-ready security solution. Model predictions are estimates, not confirmed future events. Do not use the project as the sole basis for security decisions or automated prevention.
@@ -21,11 +24,11 @@ The replay is generated from CSE-CIC-IDS2018 data, specifically the 14 February 
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, Lucide icons
 - **API/server:** Python, Flask, Gunicorn
 - **Inference:** TensorFlow/Keras LSTM, scikit-learn scaler and stage encoder
-- **Hosting:** Static dashboard on Vercel; Python API on Render
+- **Hosting:** Static dashboard on Render (`raptor-dashboard.onrender.com`); Python API on Render (`raptor-bfg7.onrender.com`)
 
 ## Project layout
 
-```text
+~~~text
 RAPTOR/
 ├── app.py                         # Flask API and local dashboard server
 ├── frontend/                      # React/TypeScript Vite application
@@ -37,17 +40,17 @@ RAPTOR/
 │   └── models/                    # Model, scaler, and stage encoder
 ├── preprocessing/feature.py       # Network-flow feature preprocessing
 ├── outputs/raptor_replay.csv      # Precomputed dashboard replay
-├── static/react/                  # Production frontend bundle for Flask
+├── static/react/                  # Production frontend bundle for Flask / Render Static Site
 ├── requirements.txt               # Python dependencies
 ├── render.yaml                    # Render Blueprint configuration
-├── vercel.json                    # Vercel frontend and API routing
+├── vercel.json                    # Optional Vercel frontend and API routing
 └── Procfile                       # Gunicorn start command
-```
+~~~
 
 ## Requirements
 
 - Python 3.11 (recommended; Render is configured for Python 3.11.11)
-- Node.js and npm compatible with the versions in the Vercel build environment
+- Node.js and npm compatible with the versions in the Render build environment
 - The tracked model files under `inference/models/` and replay CSV at `outputs/raptor_replay.csv`
 
 The raw and processed datasets under `data/` are excluded from Git. The repository can run replay mode without them. Live forecasts require the processed temporal-state CSV described below.
@@ -56,14 +59,14 @@ The raw and processed datasets under `data/` are excluded from Git. The reposito
 
 From the repository root, create and activate a Python environment, then install dependencies and build the frontend:
 
-```bash
+~~~bash
 python3.11 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 npm ci --prefix frontend
 npm run build --prefix frontend
 python app.py
-```
+~~~
 
 Open [http://127.0.0.1:5000](http://127.0.0.1:5000). Flask serves the built dashboard and API from the same origin.
 
@@ -71,26 +74,26 @@ Open [http://127.0.0.1:5000](http://127.0.0.1:5000). Flask serves the built dash
 
 Run Flask and Vite in separate terminals:
 
-```bash
+~~~bash
 # Terminal 1, repository root
 python app.py
 
 # Terminal 2, repository root
 npm run dev --prefix frontend
-```
+~~~
 
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Vite proxies `/api` requests to Flask at port 5000. After frontend changes, rebuild the Flask-served bundle with:
 
-```bash
+~~~bash
 npm run build --prefix frontend
-```
+~~~
 
 Useful frontend checks:
 
-```bash
+~~~bash
 npm run lint --prefix frontend
 npm run build --prefix frontend
-```
+~~~
 
 ## API
 
@@ -108,35 +111,39 @@ RAPTOR uses CSE-CIC-IDS2018 network-flow data. The raw capture is large and is n
 
 To enable forecasts, place the processed temporal states at:
 
-```text
+~~~text
 data/processed/02-14-2018_temporal_states.csv
-```
+~~~
 
 The model consumes 20 consecutive temporal states, each represented by 27 network-flow features. The predictor uses the tracked model, scaler, and stage encoder in `inference/models/`. Forecast accuracy, calibration, generalisation to unseen environments, real-time performance, and operational reliability require additional validation.
 
 ## Deploy
 
-### Vercel frontend + Render API
+### Render split deployment (current setup)
 
-The recommended setup serves the static React dashboard through Vercel and runs Flask/TensorFlow on Render. The root [vercel.json](./vercel.json) defines the frontend build, static output directory, SPA fallback, and proxy of `/api/*` to:
+The live deployment separates the CDN-served React dashboard from the Flask/TensorFlow backend inside Render:
 
-```text
-https://raptor-cyber-defence.onrender.com
-```
+1. **Backend — Web Service (`raptor-bfg7.onrender.com`):**
+   - Python 3 runtime, installs `requirements.txt`, starts with Gunicorn, and uses `/api/status` as the health check.
+   - Free-tier instances sleep after ~15 minutes of inactivity and take roughly 60 seconds to wake on the first API call.
+2. **Frontend — Static Site (`raptor-dashboard.onrender.com`):**
+   - **Root Directory:** blank (repository root, so `Publish Directory` does not use `..` traversal).
+   - **Build Command:** `npm ci --prefix frontend && npm run build --prefix frontend`
+   - **Publish Directory:** `static/react`
+   - **Vite `base` path:** Ensure `frontend/vite.config.ts` emits root-relative asset paths (`base: "/"`) for Render Static Site builds so JS/CSS chunks do not 404 under `/static/react/`.
+3. **Redirects / Rewrites (in order):**
+   - `/api/*` → `https://raptor-bfg7.onrender.com/api/*` (**Rewrite**)
+   - `/*` → `/index.html` (**Rewrite**)
 
-If the Render service uses a different hostname, update the API rewrite destination in `vercel.json` before deploying.
+Replay mode requires the tracked replay CSV and model files in the backend checkout. Live five-step forecasts remain unavailable until `data/processed/02-14-2018_temporal_states.csv` is supplied.
 
-1. Push the repository to GitHub.
-2. Deploy the Python service on Render from this repository. Render detects [render.yaml](./render.yaml), which installs `requirements.txt`, runs Gunicorn, and uses `/api/status` as its health check.
-3. Confirm the Render `/api/status` endpoint responds successfully.
-4. Import the same repository into Vercel using the **repository root** as the project root. Vercel reads `vercel.json` for the install command, build command, output directory, and rewrites.
-5. Deploy the Vercel project and check that the dashboard can load `/api/status` and `/api/replay`.
+### Render-only single-service deployment
 
-Vercel hosts the frontend only; it does not host this TensorFlow-backed Flask application. Replay mode requires the tracked replay CSV and model files to be present in the Render checkout. Live five-step forecasts will remain unavailable on Render until the temporal-state CSV is provided there. Keep large raw datasets out of the Git repository.
+The Render Blueprint ([render.yaml](./render.yaml)) can also serve the built dashboard and Flask API from one Web Service when `static/react/` is current.
 
-### Render-only deployment
+### Optional: Vercel frontend + Render API
 
-The Render Blueprint also serves the built dashboard and Flask API together. Deploy the repository as a Blueprint and ensure the production bundle in `static/react/` is present and current.
+If you prefer Vercel for the frontend, update the `/api/*` rewrite destination in [vercel.json](./vercel.json) to `https://raptor-bfg7.onrender.com/api/:path*` (keeping the SPA fallback after it) and import the repository root.
 
 ## Scope and limitations
 
